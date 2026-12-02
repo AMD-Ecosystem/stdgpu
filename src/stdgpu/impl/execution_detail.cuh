@@ -40,6 +40,17 @@ warp_convergent_execute(F&& body)
     stdgpu::STDGPU_BACKEND_NAMESPACE::warp_convergent_execute(stdgpu::forward<F>(body));
 }
 
+/**
+ * \brief Retries an attempt until it succeeds in a way that is safe on the active backend
+ * \param[in] attempt The callable to retry, returning true once it has succeeded
+ */
+template <typename F>
+STDGPU_DEVICE_ONLY void
+warp_convergent_retry(F&& attempt)
+{
+    stdgpu::STDGPU_BACKEND_NAMESPACE::warp_convergent_retry(stdgpu::forward<F>(attempt));
+}
+
 } // namespace stdgpu::detail
 
 #endif // STDGPU_EXECUTION_DETAIL_H

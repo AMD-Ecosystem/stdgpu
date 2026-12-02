@@ -36,6 +36,19 @@ warp_convergent_execute(F&& body)
     body();
 }
 
+/**
+ * \brief Retries an attempt until it succeeds
+ * \param[in] attempt The callable to retry, returning true once it has succeeded
+ */
+template <typename F>
+STDGPU_DEVICE_ONLY void
+warp_convergent_retry(F&& attempt)
+{
+    while (!attempt())
+    {
+    }
+}
+
 } // namespace stdgpu::openmp
 
 #endif // STDGPU_OPENMP_EXECUTION_H

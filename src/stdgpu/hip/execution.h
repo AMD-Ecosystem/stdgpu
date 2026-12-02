@@ -53,6 +53,29 @@ warp_convergent_execute(F&& body)
     }
 }
 
+/**
+ * \brief Retries an attempt until it succeeds in every active lane
+ * \param[in] attempt The callable to retry, returning true once it has succeeded
+ *
+ * Every lane that has not yet succeeded makes one attempt per iteration and the
+ * loop exits for the whole wavefront at once. A lane that waits on another
+ * thread therefore never blocks the other lanes of its wavefront, so progress
+ * only requires that wavefronts make progress relative to each other.
+ */
+template <typename F>
+STDGPU_DEVICE_ONLY void
+warp_convergent_retry(F&& attempt)
+{
+    bool done = false;
+    while (__any(!done))
+    {
+        if (!done)
+        {
+            done = attempt();
+        }
+    }
+}
+
 } // namespace stdgpu::hip
 
 #endif // STDGPU_HIP_EXECUTION_H

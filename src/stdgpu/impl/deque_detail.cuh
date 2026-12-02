@@ -219,34 +219,31 @@ deque<T, Allocator>::push_back(const T& element)
     {
         index_t push_position = static_cast<index_t>(_end.fetch_inc_mod(static_cast<unsigned int>(capacity())));
 
-        detail::warp_convergent_execute(
+        detail::warp_convergent_retry(
                 [&]()
                 {
-                    while (!pushed)
+                    if (!occupied(push_position) && _locks[push_position].try_lock())
                     {
-                        if (_locks[push_position].try_lock())
+                        // START --- critical section --- START
+
+                        if (!occupied(push_position))
                         {
-                            // START --- critical section --- START
+                            allocator_traits<allocator_type>::construct(_allocator, &(_data[push_position]), element);
+                            bool was_occupied = _occupied.set(push_position);
+                            pushed = true;
 
-                            if (!occupied(push_position))
+                            if (was_occupied)
                             {
-                                allocator_traits<allocator_type>::construct(_allocator,
-                                                                            &(_data[push_position]),
-                                                                            element);
-                                bool was_occupied = _occupied.set(push_position);
-                                pushed = true;
-
-                                if (was_occupied)
-                                {
-                                    printf("stdgpu::deque::push_back : Expected entry to be not occupied but actually "
-                                           "was\n");
-                                }
+                                printf("stdgpu::deque::push_back : Expected entry to be not occupied but actually "
+                                       "was\n");
                             }
-
-                            //  END  --- critical section ---  END
-                            _locks[push_position].unlock();
                         }
+
+                        //  END  --- critical section ---  END
+                        _locks[push_position].unlock();
                     }
+
+                    return pushed;
                 });
     }
     else
@@ -279,35 +276,31 @@ deque<T, Allocator>::pop_back()
         index_t pop_position = static_cast<index_t>(_end.fetch_dec_mod(static_cast<unsigned int>(capacity())));
         pop_position = (pop_position == 0) ? capacity() - 1 : pop_position - 1; // Manually reconstruct stored value
 
-        detail::warp_convergent_execute(
+        detail::warp_convergent_retry(
                 [&]()
                 {
-                    while (!popped.second)
+                    if (occupied(pop_position) && _locks[pop_position].try_lock())
                     {
-                        if (_locks[pop_position].try_lock())
+                        // START --- critical section --- START
+
+                        if (occupied(pop_position))
                         {
-                            // START --- critical section --- START
+                            bool was_occupied = _occupied.reset(pop_position);
+                            allocator_traits<allocator_type>::construct(_allocator, &popped, _data[pop_position], true);
+                            allocator_traits<allocator_type>::destroy(_allocator, &(_data[pop_position]));
 
-                            if (occupied(pop_position))
+                            if (!was_occupied)
                             {
-                                bool was_occupied = _occupied.reset(pop_position);
-                                allocator_traits<allocator_type>::construct(_allocator,
-                                                                            &popped,
-                                                                            _data[pop_position],
-                                                                            true);
-                                allocator_traits<allocator_type>::destroy(_allocator, &(_data[pop_position]));
-
-                                if (!was_occupied)
-                                {
-                                    printf("stdgpu::deque::pop_back : Expected entry to be occupied but actually was "
-                                           "not\n");
-                                }
+                                printf("stdgpu::deque::pop_back : Expected entry to be occupied but actually was "
+                                       "not\n");
                             }
-
-                            //  END  --- critical section ---  END
-                            _locks[pop_position].unlock();
                         }
+
+                        //  END  --- critical section ---  END
+                        _locks[pop_position].unlock();
                     }
+
+                    return popped.second;
                 });
     }
     else
@@ -347,34 +340,31 @@ deque<T, Allocator>::push_front(const T& element)
         index_t push_position = static_cast<index_t>(_begin.fetch_dec_mod(static_cast<unsigned int>(capacity())));
         push_position = (push_position == 0) ? capacity() - 1 : push_position - 1; // Manually reconstruct stored value
 
-        detail::warp_convergent_execute(
+        detail::warp_convergent_retry(
                 [&]()
                 {
-                    while (!pushed)
+                    if (!occupied(push_position) && _locks[push_position].try_lock())
                     {
-                        if (_locks[push_position].try_lock())
+                        // START --- critical section --- START
+
+                        if (!occupied(push_position))
                         {
-                            // START --- critical section --- START
+                            allocator_traits<allocator_type>::construct(_allocator, &(_data[push_position]), element);
+                            bool was_occupied = _occupied.set(push_position);
+                            pushed = true;
 
-                            if (!occupied(push_position))
+                            if (was_occupied)
                             {
-                                allocator_traits<allocator_type>::construct(_allocator,
-                                                                            &(_data[push_position]),
-                                                                            element);
-                                bool was_occupied = _occupied.set(push_position);
-                                pushed = true;
-
-                                if (was_occupied)
-                                {
-                                    printf("stdgpu::deque::push_front : Expected entry to be not occupied but actually "
-                                           "was\n");
-                                }
+                                printf("stdgpu::deque::push_front : Expected entry to be not occupied but actually "
+                                       "was\n");
                             }
-
-                            //  END  --- critical section ---  END
-                            _locks[push_position].unlock();
                         }
+
+                        //  END  --- critical section ---  END
+                        _locks[push_position].unlock();
                     }
+
+                    return pushed;
                 });
     }
     else
@@ -406,35 +396,31 @@ deque<T, Allocator>::pop_front()
     {
         index_t pop_position = static_cast<index_t>(_begin.fetch_inc_mod(static_cast<unsigned int>(capacity())));
 
-        detail::warp_convergent_execute(
+        detail::warp_convergent_retry(
                 [&]()
                 {
-                    while (!popped.second)
+                    if (occupied(pop_position) && _locks[pop_position].try_lock())
                     {
-                        if (_locks[pop_position].try_lock())
+                        // START --- critical section --- START
+
+                        if (occupied(pop_position))
                         {
-                            // START --- critical section --- START
+                            bool was_occupied = _occupied.reset(pop_position);
+                            allocator_traits<allocator_type>::construct(_allocator, &popped, _data[pop_position], true);
+                            allocator_traits<allocator_type>::destroy(_allocator, &(_data[pop_position]));
 
-                            if (occupied(pop_position))
+                            if (!was_occupied)
                             {
-                                bool was_occupied = _occupied.reset(pop_position);
-                                allocator_traits<allocator_type>::construct(_allocator,
-                                                                            &popped,
-                                                                            _data[pop_position],
-                                                                            true);
-                                allocator_traits<allocator_type>::destroy(_allocator, &(_data[pop_position]));
-
-                                if (!was_occupied)
-                                {
-                                    printf("stdgpu::deque::pop_front : Expected entry to be occupied but actually was "
-                                           "not\n");
-                                }
+                                printf("stdgpu::deque::pop_front : Expected entry to be occupied but actually was "
+                                       "not\n");
                             }
-
-                            //  END  --- critical section ---  END
-                            _locks[pop_position].unlock();
                         }
+
+                        //  END  --- critical section ---  END
+                        _locks[pop_position].unlock();
                     }
+
+                    return popped.second;
                 });
     }
     else

@@ -196,34 +196,31 @@ vector<T, Allocator>::push_back(const T& element)
     // Check position
     if (0 <= push_position && push_position < capacity())
     {
-        detail::warp_convergent_execute(
+        detail::warp_convergent_retry(
                 [&]()
                 {
-                    while (!pushed)
+                    if (!occupied(push_position) && _locks[push_position].try_lock())
                     {
-                        if (_locks[push_position].try_lock())
+                        // START --- critical section --- START
+
+                        if (!occupied(push_position))
                         {
-                            // START --- critical section --- START
+                            allocator_traits<allocator_type>::construct(_allocator, &(_data[push_position]), element);
+                            bool was_occupied = _occupied.set(push_position);
+                            pushed = true;
 
-                            if (!occupied(push_position))
+                            if (was_occupied)
                             {
-                                allocator_traits<allocator_type>::construct(_allocator,
-                                                                            &(_data[push_position]),
-                                                                            element);
-                                bool was_occupied = _occupied.set(push_position);
-                                pushed = true;
-
-                                if (was_occupied)
-                                {
-                                    printf("stdgpu::vector::push_back : Expected entry to be not occupied but actually "
-                                           "was\n");
-                                }
+                                printf("stdgpu::vector::push_back : Expected entry to be not occupied but actually "
+                                       "was\n");
                             }
-
-                            //  END  --- critical section ---  END
-                            _locks[push_position].unlock();
                         }
+
+                        //  END  --- critical section ---  END
+                        _locks[push_position].unlock();
                     }
+
+                    return pushed;
                 });
     }
     else
@@ -256,35 +253,31 @@ vector<T, Allocator>::pop_back()
     // Check position
     if (0 <= pop_position && pop_position < capacity())
     {
-        detail::warp_convergent_execute(
+        detail::warp_convergent_retry(
                 [&]()
                 {
-                    while (!popped.second)
+                    if (occupied(pop_position) && _locks[pop_position].try_lock())
                     {
-                        if (_locks[pop_position].try_lock())
+                        // START --- critical section --- START
+
+                        if (occupied(pop_position))
                         {
-                            // START --- critical section --- START
+                            bool was_occupied = _occupied.reset(pop_position);
+                            allocator_traits<allocator_type>::construct(_allocator, &popped, _data[pop_position], true);
+                            allocator_traits<allocator_type>::destroy(_allocator, &(_data[pop_position]));
 
-                            if (occupied(pop_position))
+                            if (!was_occupied)
                             {
-                                bool was_occupied = _occupied.reset(pop_position);
-                                allocator_traits<allocator_type>::construct(_allocator,
-                                                                            &popped,
-                                                                            _data[pop_position],
-                                                                            true);
-                                allocator_traits<allocator_type>::destroy(_allocator, &(_data[pop_position]));
-
-                                if (!was_occupied)
-                                {
-                                    printf("stdgpu::vector::pop_back : Expected entry to be occupied but actually was "
-                                           "not\n");
-                                }
+                                printf("stdgpu::vector::pop_back : Expected entry to be occupied but actually was "
+                                       "not\n");
                             }
-
-                            //  END  --- critical section ---  END
-                            _locks[pop_position].unlock();
                         }
+
+                        //  END  --- critical section ---  END
+                        _locks[pop_position].unlock();
                     }
+
+                    return popped.second;
                 });
     }
     else
